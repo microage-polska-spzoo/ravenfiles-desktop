@@ -11,14 +11,24 @@ BrandingText "RavenFiles ${VERSION}"
 !define MUI_UNICON "${ICON}"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_RUN "$INSTDIR\bin\ravenfiles.exe"
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION LaunchAsUser
 !define MUI_FINISHPAGE_RUN_TEXT "Uruchom RavenFiles"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Polish"
 
+; Instalator działa jako administrator, więc program uruchamiamy przez Eksploratora: dostaje zwykłe
+; uprawnienia użytkownika (inaczej działałby jako administrator i nie połączyłby się z kontem użytkownika).
+Function LaunchAsUser
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\bin\ravenfiles.exe"'
+FunctionEnd
+
 Section "RavenFiles"
+  ; Przy aktualizacji zamknij działającą kopię, żeby pliki dały się zastąpić.
+  nsExec::Exec 'taskkill /F /IM ravenfiles.exe'
+  Sleep 800
   SetOutPath "$INSTDIR"
   File /r "${SRC}\*.*"
   WriteRegStr HKLM "Software\RavenFiles" "Install_Dir" "$INSTDIR"
