@@ -122,6 +122,12 @@ jobs:
             }
           }
           if ($missing) { throw "Nadal brakuje bibliotek: $missing" }
+          # Na Windowsie klient szuka tłumaczeń w bin\i18n (CMake wrzuca je do i18n obok bin), więc przenosimy je tam;
+          # dokładamy też tłumaczenia Qt (okna systemowe po polsku).
+          New-Item -ItemType Directory -Force install\bin\i18n | Out-Null
+          Copy-Item install\i18n\*.qm install\bin\i18n -Force
+          Get-ChildItem install\bin\translations -Filter *.qm -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(qt|qtbase)_(pl|en)\.qm$' } | Copy-Item -Destination install\bin\i18n -Force
+          if (-not (Test-Path install\bin\i18n\client_pl.qm)) { throw "brak client_pl.qm w bin\i18n" }
           if (-not (Test-Path install\bin\Qt6Core.dll)) { throw "windeployqt nie skopiował Qt6Core.dll" }
           Get-ChildItem install\bin -Filter *.dll | Measure-Object | ForEach-Object { "DLL w install\bin: $($_.Count)" }
           Compress-Archive -Path install\* -DestinationPath dist\RavenFiles-windows.zip
