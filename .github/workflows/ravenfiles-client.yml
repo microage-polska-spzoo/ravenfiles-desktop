@@ -101,7 +101,7 @@ jobs:
           # windeployqt szuka bibliotek w katalogu Qt: kopia, żeby znalazł zależności qtkeychain.
           Copy-Item "$deps\*.dll" "$env:QT_ROOT_DIR\bin" -Force
           $env:PATH = "$deps;$vc;$env:PATH"
-          windeployqt --release --no-translations --dir install\bin install\bin\ravenfiles.exe
+          windeployqt --release --dir install\bin install\bin\ravenfiles.exe
           if (-not (Test-Path install\bin\Qt6Core.dll)) { throw "windeployqt nie skopiował Qt6Core.dll" }
           Get-ChildItem install\bin -Filter *.dll | Measure-Object | ForEach-Object { "DLL w install\bin: $($_.Count)" }
           Compress-Archive -Path install\* -DestinationPath dist\RavenFiles-windows.zip
