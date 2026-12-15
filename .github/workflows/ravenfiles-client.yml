@@ -102,6 +102,26 @@ jobs:
           Copy-Item "$deps\*.dll" "$env:QT_ROOT_DIR\bin" -Force
           $env:PATH = "$deps;$vc;$env:PATH"
           windeployqt --release --dir install\bin install\bin\ravenfiles.exe
+          # Dokończ zależności: windeployqt sprawdza tylko ravenfiles.exe, a nasze DLL-e mogą potrzebować dalszych modułów Qt (np. WebSockets).
+          foreach ($f in "ravenfilessync.dll","ravenfilessync_vfs_cfapi.dll","ravenfilessync_vfs_suffix.dll","ravenfiles_csync.dll","ravenfilescmd.exe") {
+            if (Test-Path "install\bin\$f") { windeployqt --release --dir install\bin "install\bin\$f" }
+          }
+          for ($pass = 0; $pass -lt 6; $pass++) {
+            $missing = @()
+            foreach ($bin in Get-ChildItem install\bin -Recurse -Include *.dll,*.exe) {
+              $deps = (dumpbin /dependents $bin.FullName) | Where-Object { $_ -match '^\s+(\S+\.dll)\s*$' } | ForEach-Object { $Matches[1] }
+              foreach ($d in $deps) {
+                if ($d -match '^(Qt6|KF6|qt6|kdsingle|libssl|libcrypto|libz|sqlite)' -and -not (Test-Path "install\bin\$d")) { $missing += $d }
+              }
+            }
+            $missing = $missing | Sort-Object -Unique
+            if (-not $missing) { break }
+            foreach ($d in $missing) {
+              $src = @("$env:QT_ROOT_DIR\bin\$d", "$env:GITHUB_WORKSPACE\deps\bin\$d", "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin\$d") | Where-Object { Test-Path $_ } | Select-Object -First 1
+              if ($src) { Copy-Item $src install\bin -Force; "Dołączono brakującą bibliotekę: $d" } else { throw "Nie znaleziono wymaganej biblioteki: $d" }
+            }
+          }
+          if ($missing) { throw "Nadal brakuje bibliotek: $missing" }
           if (-not (Test-Path install\bin\Qt6Core.dll)) { throw "windeployqt nie skopiował Qt6Core.dll" }
           Get-ChildItem install\bin -Filter *.dll | Measure-Object | ForEach-Object { "DLL w install\bin: $($_.Count)" }
           Compress-Archive -Path install\* -DestinationPath dist\RavenFiles-windows.zip
