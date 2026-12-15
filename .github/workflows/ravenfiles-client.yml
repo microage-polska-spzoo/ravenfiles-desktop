@@ -93,7 +93,17 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          windeployqt --release --dir install\bin install\bin\ravenfiles.exe
+          $deps = "$env:GITHUB_WORKSPACE\deps\bin"
+          $vc = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin"
+          # Biblioteki spoza Qt (qtkeychain, KDSingleApplication, KArchive, OpenSSL, SQLite, zlib) obok pliku exe.
+          Copy-Item "$deps\*.dll" install\bin -Force
+          Copy-Item "$vc\*.dll" install\bin -Force
+          # windeployqt szuka bibliotek w katalogu Qt: kopia, żeby znalazł zależności qtkeychain.
+          Copy-Item "$deps\*.dll" "$env:QT_ROOT_DIR\bin" -Force
+          $env:PATH = "$deps;$vc;$env:PATH"
+          windeployqt --release --no-translations --dir install\bin install\bin\ravenfiles.exe
+          if (-not (Test-Path install\bin\Qt6Core.dll)) { throw "windeployqt nie skopiował Qt6Core.dll" }
+          Get-ChildItem install\bin -Filter *.dll | Measure-Object | ForEach-Object { "DLL w install\bin: $($_.Count)" }
           Compress-Archive -Path install\* -DestinationPath dist\RavenFiles-windows.zip
           choco install nsis -y --no-progress
           $nsis = "C:\Program Files (x86)\NSIS\makensis.exe"
