@@ -10,6 +10,16 @@ if [ -n "$theme" ]; then
   { echo; echo "# --- RavenFiles ---"; cat "$theme/NEXTCLOUD.cmake"; } >> "$src/NEXTCLOUD.cmake"
   [ -d "$theme/colored" ] && cp -r "$theme/colored/." "$src/theme/colored/"
 fi
+# Kafelek menu Start (instalacja oczekuje pliku <exe>.VisualElementsManifest.xml w katalogu motywu).
+cat > "$src/theme/ravenfiles.VisualElementsManifest.xml" <<'XML'
+<Application xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'>
+  <VisualElements
+    ForegroundText="light"
+    ShowNameOnSquare150x150Logo="on"
+    Square150x150Logo="visualelements\150-ravenfiles-w10startmenu.png"
+    Square70x70Logo="visualelements\150-ravenfiles-w10startmenu.png"/>
+</Application>
+XML
 help="${HELP_URL:-https://deskraven.com/ravenfiles/}"
 python3 - "$src" "$help" <<'PY'
 import sys, pathlib
