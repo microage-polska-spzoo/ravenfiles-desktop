@@ -1,0 +1,10 @@
+{
+  "appName": "RavenFiles",
+  "appNameShort": "RavenFiles",
+  "vendor": "RavenWEB",
+  "defaultServerUrl": "https://web.deskraven.com",
+  "primaryColor": "#1b6ef3",
+  "backgroundColor": "#257de0",
+  "textColor": "#ffffff",
+  "notes": "Podmień defaultServerUrl na adres panelu. Logo/ikony: packaging/ravenfiles/icons (własne, bez znaków Nextcloud)."
+}

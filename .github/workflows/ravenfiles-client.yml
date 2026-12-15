@@ -1,0 +1,107 @@
+# Buduje klienta RavenFiles (Nextcloud Desktop z motywem RavenFiles) na Windows i wystawia
+# instalator jako załącznik wydania GitHub (nie jako artefakt Actions, więc nie zajmuje ich limitu).
+# Uruchamiany ręcznie: Actions -> "RavenFiles client" -> Run workflow.
+# Instalator jest NIEPODPISANY (Windows pokaże ostrzeżenie); podpisywanie: packaging/ravenfiles/README.md.
+# UWAGA: ten workflow nie był jeszcze uruchomiony. Kroki Craft mogą wymagać poprawek po pierwszym przebiegu.
+name: RavenFiles client
+on:
+  workflow_dispatch:
+    inputs:
+      nc_version:
+        description: Tag Nextcloud Desktop (np. v3.15.0)
+        default: v3.15.0
+      server_url:
+        description: Domyślny adres serwera
+        default: https://web.deskraven.com
+      release_tag:
+        description: Tag wydania GitHub, do którego trafi instalator
+        default: ravenfiles-client
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Motyw RavenFiles
+        shell: bash
+        env:
+          SERVER_URL: ${{ inputs.server_url }}
+        run: packaging/ravenfiles/make-theme.sh "$RUNNER_TEMP/theme"
+      - name: Kod Nextcloud Desktop
+        shell: bash
+        run: git clone --depth 1 --branch "${{ inputs.nc_version }}" https://github.com/nextcloud/desktop.git "$RUNNER_TEMP/nc-desktop"
+      - name: Poprawki klienta (bez Sign up i Self-host, nasze adresy)
+        shell: bash
+        run: packaging/ravenfiles/patch-client.sh "$RUNNER_TEMP/nc-desktop" "$RUNNER_TEMP/theme"
+      - name: Qt 6 (gotowe pakiety, bez kompilowania)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.*
+          arch: win64_msvc2022_64
+          modules: qtwebsockets qtwebchannel qtpositioning qtimageformats qtshadertools qtmultimedia qt5compat
+          cache: true
+      - name: Kompilator MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Biblioteki bez Qt (vcpkg)
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install openssl sqlite3 zlib --triplet x64-windows
+      - name: Biblioteki z Qt (KDSingleApplication, QtKeychain, ECM) ze źródeł
+        shell: pwsh
+        run: |
+          choco install pkgconfiglite -y --no-progress
+          $deps = "$env:GITHUB_WORKSPACE\deps"
+          $qt = $env:QT_ROOT_DIR
+          git clone --depth 1 --branch v1.1.0 https://github.com/KDAB/KDSingleApplication.git "$env:RUNNER_TEMP\kdsa"
+          cmake -S "$env:RUNNER_TEMP\kdsa" -B "$env:RUNNER_TEMP\kdsa-b" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$qt" -DCMAKE_INSTALL_PREFIX="$deps" -DKDSingleApplication_QT6=ON -DKDSingleApplication_EXAMPLES=OFF -DKDSingleApplication_TESTS=OFF -DKDSingleApplication_DOCS=OFF
+          cmake --build "$env:RUNNER_TEMP\kdsa-b" --parallel; cmake --install "$env:RUNNER_TEMP\kdsa-b"
+          git clone --depth 1 --branch 0.15.0 https://github.com/frankosterfeld/qtkeychain.git "$env:RUNNER_TEMP\qtkc"
+          cmake -S "$env:RUNNER_TEMP\qtkc" -B "$env:RUNNER_TEMP\qtkc-b" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$qt" -DCMAKE_INSTALL_PREFIX="$deps" -DBUILD_WITH_QT6=ON -DBUILD_TRANSLATIONS=OFF -DBUILD_TEST_APPLICATION=OFF
+          cmake --build "$env:RUNNER_TEMP\qtkc-b" --parallel; cmake --install "$env:RUNNER_TEMP\qtkc-b"
+          git clone --depth 1 https://github.com/KDE/extra-cmake-modules.git "$env:RUNNER_TEMP\ecm"
+          cmake -S "$env:RUNNER_TEMP\ecm" -B "$env:RUNNER_TEMP\ecm-b" -G Ninja -DCMAKE_INSTALL_PREFIX="$deps" -DBUILD_TESTING=OFF -DBUILD_HTML_DOCS=OFF -DBUILD_MAN_DOCS=OFF -DBUILD_QTHELP_DOCS=OFF
+          cmake --install "$env:RUNNER_TEMP\ecm-b"
+          git clone --depth 1 --branch v6.8.0 https://github.com/KDE/karchive.git "$env:RUNNER_TEMP\karchive"
+          cmake -S "$env:RUNNER_TEMP\karchive" -B "$env:RUNNER_TEMP\karchive-b" -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DCMAKE_PREFIX_PATH="$qt;$deps" -DCMAKE_INSTALL_PREFIX="$deps" -DBUILD_TESTING=OFF -DBUILD_QCH=OFF -DBUILD_WITH_QT6=ON -DWITH_BZIP2=OFF -DWITH_LIBLZMA=OFF -DWITH_LIBZSTD=OFF
+          cmake --build "$env:RUNNER_TEMP\karchive-b" --parallel; cmake --install "$env:RUNNER_TEMP\karchive-b"
+      - name: Inkscape (konwersja ikon SVG)
+        shell: pwsh
+        run: |
+          choco install inkscape -y --no-progress
+          choco install icoutils -y --no-progress; if ($LASTEXITCODE -ne 0) { $global:LASTEXITCODE = 0 }
+          "C:\Program Files\Inkscape\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - name: Budowanie klienta
+        shell: pwsh
+        run: |
+          $theme = "$env:RUNNER_TEMP\theme"
+          $src = "$env:RUNNER_TEMP\nc-desktop"
+          cmake -S $src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows -DBUILD_WITH_QT6=ON -DCMAKE_PREFIX_PATH="$env:GITHUB_WORKSPACE\deps;$env:QT_ROOT_DIR" `
+            -DBUILD_UPDATER=OFF -DBUILD_SHELL_INTEGRATION=OFF -DBUILD_TESTING=OFF `
+            -DBUILD_WITH_WEBENGINE=OFF -DCMAKE_INSTALL_PREFIX="$env:GITHUB_WORKSPACE\install"
+          cmake --build build --parallel
+          cmake --install build
+      - name: Instalator
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          windeployqt --release --dir install\bin install\bin\ravenfiles.exe
+          Compress-Archive -Path install\* -DestinationPath dist\RavenFiles-windows.zip
+          choco install nsis -y --no-progress
+          $nsis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          & $nsis /DVERSION=3.15.0 /DSRC="$env:GITHUB_WORKSPACE\install" /DICON="$env:GITHUB_WORKSPACE\packaging\ravenfiles\icons\ravenfiles.ico" /DOUT="$env:GITHUB_WORKSPACE\dist\RavenFiles-Setup.exe" packaging\ravenfiles\installer.nsi
+      - name: Wydanie GitHub
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "${{ inputs.release_tag }}" >/dev/null 2>&1 || gh release create "${{ inputs.release_tag }}" --title "RavenFiles client" --notes "Niepodpisane buildy klienta RavenFiles"
+          gh release upload "${{ inputs.release_tag }}" dist/* --clobber
