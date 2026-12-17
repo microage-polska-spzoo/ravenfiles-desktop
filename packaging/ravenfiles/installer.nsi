@@ -41,6 +41,11 @@ Section "RavenFiles"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\RavenFiles" "Publisher" "RavenWEB"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\RavenFiles" "DisplayIcon" "$INSTDIR\bin\ravenfiles.exe"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\RavenFiles" "UninstallString" "$INSTDIR\Uninstall.exe"
+  ; Adres ravenfiles:// (przycisk "Sync z RavenFiles" na stronie plików uruchamia program i dodaje synchronizację).
+  WriteRegStr HKCR "ravenfiles" "" "URL:RavenFiles"
+  WriteRegStr HKCR "ravenfiles" "URL Protocol" ""
+  WriteRegStr HKCR "ravenfiles\DefaultIcon" "" "$INSTDIR\bin\ravenfiles.exe,0"
+  WriteRegStr HKCR "ravenfiles\shell\open\command" "" '"$INSTDIR\bin\ravenfiles.exe" "%1"'
 SectionEnd
 
 Section "Uninstall"
@@ -48,5 +53,6 @@ Section "Uninstall"
   RMDir /r "$INSTDIR"
   RMDir /r "$SMPROGRAMS\RavenFiles"
   DeleteRegKey HKLM "Software\RavenFiles"
+  DeleteRegKey HKCR "ravenfiles"
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\RavenFiles"
 SectionEnd

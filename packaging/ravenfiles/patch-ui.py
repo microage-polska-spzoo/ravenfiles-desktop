@@ -66,4 +66,117 @@ sub("src/gui/application.cpp", "#include \"application.h\"\n", "#include \"appli
 sub("src/gui/owncloudgui.cpp",
     "QDesktopServices::openUrl(QUrl(Theme::instance()->helpUrl()));",
     'QDesktopServices::openUrl(QUrl(QStringLiteral("https://manager.deskraven.com/")));')
+
+# 4) Adres ravenfiles://sync?server=...&path=/Folder (przycisk "Sync z RavenFiles" na stronie plików):
+#    program dodaje synchronizację wskazanego folderu bez udziału użytkownika (albo otwiera logowanie, gdy brak konta).
+sub("src/gui/application.h", "    void handleEditLocallyFromOptions();\n",
+    "    void handleEditLocallyFromOptions();\n    void handleSyncFromOptions();\n")
+sub("src/gui/application.h", "    QUrl _editFileLocallyUrl;\n", "    QUrl _editFileLocallyUrl;\n    QUrl _syncUrl;\n")
+sub("src/gui/application.cpp", "#include <QStyleFactory>\n", "#include <QStyleFactory>\n#include <QUrlQuery>\n#include <QDir>\n#include <QFileInfo>\n")
+sub("src/gui/application.cpp",
+    '        } else if (option.startsWith(QStringLiteral(APPLICATION_URI_HANDLER_SCHEME "://open"))) {',
+    '        } else if (option.startsWith(QStringLiteral("ravenfiles://sync"))) {\n'
+    '            _syncUrl = QUrl(option);\n'
+    '        } else if (option.startsWith(QStringLiteral(APPLICATION_URI_HANDLER_SCHEME "://open"))) {')
+sub("src/gui/application.cpp", "void Application::handleEditLocallyFromOptions()\n{\n",
+    "void Application::handleEditLocallyFromOptions()\n{\n"
+    "    if (_syncUrl.isValid()) {\n"
+    "        QTimer::singleShot(1500, this, [this]() { handleSyncFromOptions(); });\n"
+    "    }\n")
+HANDLER = r"""void Application::handleSyncFromOptions()
+{
+    if (!_syncUrl.isValid()) {
+        return;
+    }
+    const QUrl url = _syncUrl;
+    _syncUrl.clear();
+    const QUrlQuery query(url);
+    QString remote = query.queryItemValue(QStringLiteral("path"), QUrl::FullyDecoded);
+    if (remote.isEmpty()) {
+        remote = QStringLiteral("/");
+    }
+    if (!remote.startsWith(QLatin1Char('/'))) {
+        remote.prepend(QLatin1Char('/'));
+    }
+    while (remote.size() > 1 && remote.endsWith(QLatin1Char('/'))) {
+        remote.chop(1);
+    }
+
+    const auto accounts = AccountManager::instance()->accounts();
+    if (accounts.isEmpty()) {
+        // Brak konta: pokaż logowanie (adres serwera jest wpisany); po zalogowaniu kliknij przycisk na stronie jeszcze raz.
+        if (_gui) {
+            _gui->slotNewAccountWizard();
+        }
+        return;
+    }
+    AccountStatePtr accountState = accounts.first();
+    const QString server = query.queryItemValue(QStringLiteral("server"), QUrl::FullyDecoded);
+    if (!server.isEmpty()) {
+        const QString host = QUrl(server).host();
+        for (const auto &candidate : accounts) {
+            if (candidate->account()->url().host() == host) {
+                accountState = candidate;
+                break;
+            }
+        }
+    }
+
+    const auto folderMan = FolderMan::instance();
+    for (auto *existing : folderMan->map()) {
+        if (existing->accountState() == accountState.data() && FolderDefinition::prepareTargetPath(existing->remotePath()) == FolderDefinition::prepareTargetPath(remote)) {
+            // Ten folder jest już synchronizowany: tylko pokaż okno ustawień.
+            if (_gui) {
+                _gui->slotShowSettings();
+            }
+            return;
+        }
+    }
+
+    QString name = remote == QLatin1String("/") ? Theme::instance()->appNameGUI() : remote.mid(remote.lastIndexOf(QLatin1Char('/')) + 1);
+    name.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|]")), QStringLiteral("_"));
+    const QString base = QDir::homePath() + QLatin1Char('/') + Theme::instance()->appNameGUI();
+    QString local = remote == QLatin1String("/") ? base : base + QLatin1Char('/') + name;
+    for (int i = 2; QDir(local).exists() && !QDir(local).isEmpty() && i < 100; ++i) {
+        local = (remote == QLatin1String("/") ? base : base + QLatin1Char('/') + name) + QStringLiteral(" (%1)").arg(i);
+    }
+    if (!QDir().mkpath(local)) {
+        qCWarning(lcApplication) << "ravenfiles://sync: nie mozna utworzyc folderu" << local;
+        return;
+    }
+    const auto validity = folderMan->checkPathValidityForNewFolder(local, accountState->account()->url());
+    if (validity.first != FolderMan::PathValidityResult::Valid) {
+        qCWarning(lcApplication) << "ravenfiles://sync: folder lokalny odrzucony:" << validity.second;
+        if (_gui) {
+            _gui->slotShowSettings();
+        }
+        return;
+    }
+
+    FolderDefinition definition;
+    definition.localPath = FolderDefinition::prepareLocalPath(local);
+    definition.targetPath = FolderDefinition::prepareTargetPath(remote);
+    definition.ignoreHiddenFiles = folderMan->ignoreHiddenFiles();
+    definition.virtualFilesMode = bestAvailableVfsMode();
+    if (folderMan->navigationPaneHelper().showInExplorerNavigationPane()) {
+        definition.navigationPaneClsid = QUuid::createUuid();
+    }
+    if (auto *folder = folderMan->addFolder(accountState.data(), definition)) {
+        if (definition.virtualFilesMode != Vfs::Off) {
+            folder->setRootPinState(PinState::OnlineOnly);
+        }
+        folder->journalDb()->setSelectiveSyncList(SyncJournalDb::SelectiveSyncWhiteList, QStringList() << QLatin1String("/"));
+        folderMan->setSyncEnabled(true);
+        folderMan->scheduleAllFolders();
+        qCInfo(lcApplication) << "ravenfiles://sync: dodano synchronizacje" << remote << "->" << local;
+    }
+    if (_gui) {
+        _gui->slotShowSettings();
+    }
+}
+
+"""
+sub("src/gui/application.cpp", "QString substLang(const QString &lang)\n", HANDLER + "QString substLang(const QString &lang)\n")
+sub("src/gui/application.cpp", "#include <QUrlQuery>\n", "#include <QUrlQuery>\n#include <QRegularExpression>\n")
+
 print("patch-ui: gotowe")
