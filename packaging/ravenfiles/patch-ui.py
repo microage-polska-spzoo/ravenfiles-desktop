@@ -199,12 +199,25 @@ sub("src/libsync/configfile.cpp",
     "    Q_UNUSED(defaultValue)\n    Q_UNUSED(settings)\n    return false; // RavenFiles: jeden wspolny wpis w panelu nawigacji (rejestrowany przy starcie)")
 NAV = r"""    _gui->createTray();
 #ifdef Q_OS_WIN
-    {
+    QTimer::singleShot(9000, this, []() {
         // Jeden wpis "RavenFiles" w panelu nawigacji Eksploratora (HKCU, bez uprawnien administratora).
         const QString root = QDir::homePath() + QStringLiteral("/RavenFiles");
-        QDir().mkpath(root);
-        const QString icon = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + QStringLiteral("/../ravenfiles.ico"));
         const QString clsid = QStringLiteral("{7C1F2B3A-5D4E-4F6A-9B8C-1A2B3C4D5E6F}");
+        bool haveRoot = false;
+        for (auto *f : FolderMan::instance()->map()) {
+            if (FolderDefinition::prepareTargetPath(f->remotePath()) == QLatin1String("/")
+                && QDir::cleanPath(f->path()).compare(QDir::cleanPath(root), Qt::CaseInsensitive) == 0 && QDir(root).exists()) {
+                haveRoot = true;
+            }
+        }
+        if (!haveRoot) {
+            // Brak dzialajacej synchronizacji folderu glownego: usun wpis z panelu nawigacji (zamiast "Lokalizacja jest niedostepna").
+            QSettings(QStringLiteral("HKEY_CURRENT_USER\\Software\\Classes\\CLSID"), QSettings::NativeFormat).remove(clsid);
+            QSettings(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\NameSpace"), QSettings::NativeFormat).remove(clsid);
+            QSettings(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel"), QSettings::NativeFormat).remove(clsid);
+            return;
+        }
+        const QString icon = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + QStringLiteral("/../ravenfiles.ico"));
         const auto put = [](const QString &key, const QString &name, const QVariant &value) {
             QSettings reg(QStringLiteral("HKEY_CURRENT_USER\\") + key, QSettings::NativeFormat);
             reg.setValue(name, value);
@@ -229,7 +242,7 @@ NAV = r"""    _gui->createTray();
             put(QStringLiteral("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\NameSpace\\") + clsid, nm, QStringLiteral("RavenFiles"));
         }
         put(QStringLiteral("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel"), clsid, 1);
-    }
+    });
 #endif
 """
 AUTO = r"""

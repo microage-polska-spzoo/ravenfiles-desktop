@@ -89,6 +89,9 @@ Section "Uninstall"
   DeleteRegKey HKLM "Software\RavenFiles"
   DeleteRegKey HKCR "ravenfiles"
   DeleteRegKey HKCR "Directory\shell\RavenFiles"
+  DeleteRegKey HKCU "Software\Classes\CLSID\{7C1F2B3A-5D4E-4F6A-9B8C-1A2B3C4D5E6F}"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace\{7C1F2B3A-5D4E-4F6A-9B8C-1A2B3C4D5E6F}"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" "{7C1F2B3A-5D4E-4F6A-9B8C-1A2B3C4D5E6F}"
   SetRegView 64
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\RavenFiles"
   SetRegView 32
