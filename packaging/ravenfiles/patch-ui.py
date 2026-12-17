@@ -101,6 +101,20 @@ HANDLER = r"""void Application::handleSyncFromOptions()
     while (remote.size() > 1 && remote.endsWith(QLatin1Char('/'))) {
         remote.chop(1);
     }
+    // Model jak OneDrive: jeden folder glowny RavenFiles synchronizuje cale konto; wskazany podfolder tylko pokazujemy w Eksploratorze.
+    const QString subPath = remote;
+    remote = QStringLiteral("/");
+    const bool autoMode = query.hasQueryItem(QStringLiteral("auto"));
+    const auto openLocal = [subPath, autoMode](const QString &rootLocal) {
+        if (autoMode) {
+            return;
+        }
+        QString target = rootLocal;
+        if (subPath != QLatin1String("/") && QDir(rootLocal + subPath).exists()) {
+            target = rootLocal + subPath;
+        }
+        QDesktopServices::openUrl(QUrl::fromLocalFile(target));
+    };
 
     const auto accounts = AccountManager::instance()->accounts();
     if (accounts.isEmpty()) {
@@ -125,10 +139,8 @@ HANDLER = r"""void Application::handleSyncFromOptions()
     const auto folderMan = FolderMan::instance();
     for (auto *existing : folderMan->map()) {
         if (existing->accountState() == accountState.data() && FolderDefinition::prepareTargetPath(existing->remotePath()) == FolderDefinition::prepareTargetPath(remote)) {
-            // Ten folder jest już synchronizowany: tylko pokaż okno ustawień.
-            if (_gui) {
-                _gui->slotShowSettings();
-            }
+            // Folder glowny jest juz synchronizowany: otworz go (lub podfolder) w Eksploratorze.
+            openLocal(existing->path());
             return;
         }
     }
@@ -170,14 +182,15 @@ HANDLER = r"""void Application::handleSyncFromOptions()
         folderMan->scheduleAllFolders();
         qCInfo(lcApplication) << "ravenfiles://sync: dodano synchronizacje" << remote << "->" << local;
     }
-    if (_gui) {
+    if (_gui && !autoMode) {
         _gui->slotShowSettings();
     }
+    openLocal(local);
 }
 
 """
 sub("src/gui/application.cpp", "QString substLang(const QString &lang)\n", HANDLER + "QString substLang(const QString &lang)\n")
-sub("src/gui/application.cpp", "#include <QUrlQuery>\n", "#include <QUrlQuery>\n#include <QRegularExpression>\n")
+sub("src/gui/application.cpp", "#include <QUrlQuery>\n", "#include <QUrlQuery>\n#include <QRegularExpression>\n#include <QDesktopServices>\n")
 
 # 5) Panel nawigacji Eksploratora: bez osobnych wpisów dla każdego folderu; jeden wpis "RavenFiles" (ikona DeskRaven)
 #    wskazujący na folder RavenFiles w profilu użytkownika, pod którym lądują foldery dodawane przyciskiem "Sync z RavenFiles".
@@ -219,7 +232,22 @@ NAV = r"""    _gui->createTray();
     }
 #endif
 """
-sub("src/gui/application.cpp", "    _gui->createTray();\n", NAV)
+AUTO = r"""
+    QTimer::singleShot(5000, this, [this]() {
+        // RavenFiles: jesli jest konto, a brak synchronizacji calego konta, utworz folder glowny (pliki na zadanie, bez pobierania).
+        if (bestAvailableVfsMode() == Vfs::Off || AccountManager::instance()->accounts().isEmpty() || _syncUrl.isValid()) {
+            return;
+        }
+        for (auto *f : FolderMan::instance()->map()) {
+            if (FolderDefinition::prepareTargetPath(f->remotePath()) == QLatin1String("/")) {
+                return;
+            }
+        }
+        _syncUrl = QUrl(QStringLiteral("ravenfiles://sync?path=/&auto=1"));
+        handleSyncFromOptions();
+    });
+"""
+sub("src/gui/application.cpp", "    _gui->createTray();\n", NAV + AUTO)
 sub("src/gui/application.cpp", "#include <QUrlQuery>\n", "#include <QUrlQuery>\n#include <QSettings>\n#include <QVariant>\n")
 
 # 6) Wpis synchronizacji w panelu nawigacji (Windows tworzy go osobno dla kazdego folderu): nazwa "RavenFiles - <folder>" i ikona DeskRaven.
