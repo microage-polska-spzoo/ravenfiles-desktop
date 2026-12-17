@@ -76,6 +76,10 @@ Section "RavenFiles"
   WriteRegStr HKCR "ravenfiles" "URL Protocol" ""
   WriteRegStr HKCR "ravenfiles\DefaultIcon" "" "$INSTDIR\bin\ravenfiles.exe,0"
   WriteRegStr HKCR "ravenfiles\shell\open\command" "" '"$INSTDIR\bin\ravenfiles.exe" "%1"'
+  ; Menu kontekstowe folderu: "Dodaj do RavenFiles".
+  WriteRegStr HKCR "Directory\shell\RavenFiles" "" "Dodaj do RavenFiles"
+  WriteRegStr HKCR "Directory\shell\RavenFiles" "Icon" "$INSTDIR\ravenfiles.ico"
+  WriteRegStr HKCR "Directory\shell\RavenFiles\command" "" '"$INSTDIR\bin\ravenfiles.exe" "ravenfiles://addfolder?path=%1"'
 SectionEnd
 
 Section "Uninstall"
@@ -84,6 +88,7 @@ Section "Uninstall"
   RMDir /r "$SMPROGRAMS\RavenFiles"
   DeleteRegKey HKLM "Software\RavenFiles"
   DeleteRegKey HKCR "ravenfiles"
+  DeleteRegKey HKCR "Directory\shell\RavenFiles"
   SetRegView 64
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\RavenFiles"
   SetRegView 32

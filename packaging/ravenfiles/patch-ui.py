@@ -258,4 +258,89 @@ sub("src/libsync/vfs/cfapi/cfapiwrapper.cpp",
     'QString(QDir::toNativeSeparators(qApp->applicationFilePath()) + QStringLiteral(",0"))',
     'QString(QDir::toNativeSeparators(QDir(qApp->applicationDirPath()).absoluteFilePath(QStringLiteral("../ravenfiles.ico"))))')
 
+# 7) Menu kontekstowe folderu "Dodaj do RavenFiles": adres ravenfiles://addfolder?path=<folder> przenosi folder pod ~\\RavenFiles
+#    (tam jest synchronizowany razem z kontem). Foldery systemowe i inne dyski sa odrzucane z komunikatem.
+ADDFOLDER = r"""void Application::handleAddFolderFromOptions()
+{
+    const QString src = QDir::cleanPath(_addFolderPath);
+    _addFolderPath.clear();
+    const auto warn = [](const QString &text) {
+        QMessageBox::warning(nullptr, QStringLiteral("RavenFiles"), text);
+    };
+    const QFileInfo info(src);
+    if (src.isEmpty() || !info.isDir()) {
+        return;
+    }
+    const QString rootDir = QDir::cleanPath(QDir::homePath() + QStringLiteral("/RavenFiles"));
+    const auto same = [](const QString &a, const QString &b) { return a.compare(b, Qt::CaseInsensitive) == 0; };
+    if (same(src, rootDir) || src.startsWith(rootDir + QLatin1Char('/'), Qt::CaseInsensitive)) {
+        warn(QStringLiteral("Ten folder jest ju\u017c w RavenFiles."));
+        return;
+    }
+    if (AccountManager::instance()->accounts().isEmpty()) {
+        warn(QStringLiteral("Najpierw zaloguj si\u0119 w programie RavenFiles."));
+        return;
+    }
+    for (auto *f : FolderMan::instance()->map()) {
+        const QString fp = QDir::cleanPath(f->path());
+        if (FolderDefinition::prepareTargetPath(f->remotePath()) == QLatin1String("/")) {
+            continue;
+        }
+        if (same(src, fp) || src.startsWith(fp + QLatin1Char('/'), Qt::CaseInsensitive) || fp.startsWith(src + QLatin1Char('/'), Qt::CaseInsensitive)) {
+            warn(QStringLiteral("Ten folder (lub folder wewn\u0105trz niego) jest ju\u017c synchronizowany osobno. Usu\u0144 najpierw t\u0119 synchronizacj\u0119 w ustawieniach RavenFiles."));
+            return;
+        }
+    }
+    QStringList blocked;
+    blocked << QDir::homePath();
+    for (const auto location : {QStandardPaths::DesktopLocation, QStandardPaths::DocumentsLocation, QStandardPaths::DownloadLocation,
+                                QStandardPaths::PicturesLocation, QStandardPaths::MusicLocation, QStandardPaths::MoviesLocation}) {
+        blocked << QStandardPaths::writableLocation(location);
+    }
+    for (const QString &b : qAsConst(blocked)) {
+        if (same(src, QDir::cleanPath(b))) {
+            warn(QStringLiteral("Folder\u00f3w systemowych (np. Pulpit, Dokumenty) nie mo\u017cna przenie\u015b\u0107 w ca\u0142o\u015bci. Utw\u00f3rz w nich podfolder i dodaj go do RavenFiles."));
+            return;
+        }
+    }
+    if (info.isRoot() || !QDir(rootDir).exists()) {
+        warn(QStringLiteral("Folder g\u0142\u00f3wny RavenFiles nie jest jeszcze gotowy. Poczekaj chwil\u0119 i spr\u00f3buj ponownie."));
+        return;
+    }
+    if (QStorageInfo(src).rootPath() != QStorageInfo(rootDir).rootPath()) {
+        warn(QStringLiteral("Folder jest na innym dysku ni\u017c folder RavenFiles. Przenie\u015b go r\u0119cznie na ten sam dysk."));
+        return;
+    }
+    const QString dest = rootDir + QLatin1Char('/') + info.fileName();
+    if (QFileInfo::exists(dest)) {
+        warn(QStringLiteral("W RavenFiles jest ju\u017c folder o tej nazwie."));
+        return;
+    }
+    const auto answer = QMessageBox::question(nullptr, QStringLiteral("RavenFiles"),
+        QStringLiteral("Folder zostanie PRZENIESIONY do RavenFiles i zsynchronizowany z serwerem:\n\n%1\n\u2192 %2\n\nKontynuowa\u0107?").arg(QDir::toNativeSeparators(src), QDir::toNativeSeparators(dest)));
+    if (answer != QMessageBox::Yes) {
+        return;
+    }
+    if (!QDir().rename(src, dest)) {
+        warn(QStringLiteral("Nie uda\u0142o si\u0119 przenie\u015b\u0107 folderu. Zamknij pliki z tego folderu i spr\u00f3buj ponownie."));
+        return;
+    }
+    QDesktopServices::openUrl(QUrl::fromLocalFile(dest));
+}
+
+"""
+sub("src/gui/application.h", "    void handleSyncFromOptions();\n", "    void handleSyncFromOptions();\n    void handleAddFolderFromOptions();\n")
+sub("src/gui/application.h", "    QUrl _syncUrl;\n", "    QUrl _syncUrl;\n    QString _addFolderPath;\n")
+sub("src/gui/application.cpp",
+    '        } else if (option.startsWith(QStringLiteral("ravenfiles://sync"))) {',
+    '        } else if (option.startsWith(QStringLiteral("ravenfiles://addfolder"))) {\n'
+    '            const int at = option.indexOf(QStringLiteral("path="));\n'
+    '            _addFolderPath = at >= 0 ? option.mid(at + 5).remove(QLatin1Char(\'"\')) : QString();\n'
+    '        } else if (option.startsWith(QStringLiteral("ravenfiles://sync"))) {')
+sub("src/gui/application.cpp", "    if (_syncUrl.isValid()) {\n        QTimer::singleShot(1500, this, [this]() { handleSyncFromOptions(); });\n    }\n",
+    "    if (_syncUrl.isValid()) {\n        QTimer::singleShot(1500, this, [this]() { handleSyncFromOptions(); });\n    }\n"
+    "    if (!_addFolderPath.isEmpty()) {\n        QTimer::singleShot(1000, this, [this]() { handleAddFolderFromOptions(); });\n    }\n")
+sub("src/gui/application.cpp", "QString substLang(const QString &lang)\n", ADDFOLDER + "QString substLang(const QString &lang)\n")
+sub("src/gui/application.cpp", "#include <QUrlQuery>\n", "#include <QUrlQuery>\n#include <QStorageInfo>\n#include <QStandardPaths>\n#include <QMessageBox>\n")
+
 print("patch-ui: gotowe")
