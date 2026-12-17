@@ -291,6 +291,78 @@ ADDFOLDER = r"""void Application::handleAddFolderFromOptions()
             return;
         }
     }
+#ifdef Q_OS_WIN
+    {
+        // Przekierowanie folderu systemowego (Pulpit, Dokumenty, ...) pod RavenFiles, jak w OneDrive:
+        // zawartosc jest przenoszona (ta sama partycja = zmiana nazwy), potem Windows dostaje nowa lokalizacje folderu.
+        struct KnownFolder {
+            QStandardPaths::StandardLocation location;
+            GUID id;
+        };
+        const KnownFolder known[] = {
+            {QStandardPaths::DesktopLocation, {0xB4BFCC3A, 0xDB2C, 0x424C, {0xB0, 0x29, 0x7F, 0xE9, 0x9A, 0x87, 0xC6, 0x41}}},
+            {QStandardPaths::DocumentsLocation, {0xFDD39AD0, 0x238F, 0x46AF, {0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7}}},
+            {QStandardPaths::DownloadLocation, {0x374DE290, 0x123F, 0x4565, {0x91, 0x64, 0x39, 0xC4, 0x92, 0x5E, 0x46, 0x7B}}},
+            {QStandardPaths::PicturesLocation, {0x33E28130, 0x4E1E, 0x4676, {0x83, 0x5A, 0x98, 0x39, 0x5C, 0x3B, 0xC3, 0xBB}}},
+            {QStandardPaths::MusicLocation, {0x4BD8D571, 0x6D19, 0x48D3, {0xBE, 0x97, 0x42, 0x22, 0x20, 0x08, 0x0E, 0x43}}},
+            {QStandardPaths::MoviesLocation, {0x18989B1D, 0x99B5, 0x455B, {0x84, 0x1C, 0xAB, 0x7C, 0x74, 0xE4, 0xDD, 0xFC}}},
+        };
+        for (const auto &kf : known) {
+            if (!same(src, QDir::cleanPath(QStandardPaths::writableLocation(kf.location)))) {
+                continue;
+            }
+            if (info.isRoot() || !QDir(rootDir).exists()) {
+                warn(QStringLiteral("Folder g\u0142\u00f3wny RavenFiles nie jest jeszcze gotowy. Poczekaj chwil\u0119 i spr\u00f3buj ponownie."));
+                return;
+            }
+            if (QStorageInfo(src).rootPath() != QStorageInfo(rootDir).rootPath()) {
+                warn(QStringLiteral("Folder jest na innym dysku ni\u017c folder RavenFiles. Przenie\u015b go r\u0119cznie na ten sam dysk."));
+                return;
+            }
+            const QString dest = rootDir + QLatin1Char('/') + info.fileName();
+            const auto ask = QMessageBox::question(nullptr, QStringLiteral("RavenFiles"),
+                QStringLiteral("Folder systemowy zostanie PRZEKIEROWANY do RavenFiles, jak w OneDrive. Jego zawarto\u015b\u0107 zostanie przeniesiona i zsynchronizowana z serwerem:\n\n%1\n\u2192 %2\n\nKontynuowa\u0107?").arg(QDir::toNativeSeparators(src), QDir::toNativeSeparators(dest)));
+            if (ask != QMessageBox::Yes) {
+                return;
+            }
+            QDir().mkpath(dest);
+            QList<QPair<QString, QString>> moved;
+            bool ok = QDir(dest).exists();
+            const auto entries = QDir(src).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+            for (const QFileInfo &entry : entries) {
+                if (!ok) {
+                    break;
+                }
+                if (entry.fileName().compare(QStringLiteral("desktop.ini"), Qt::CaseInsensitive) == 0) {
+                    continue;
+                }
+                QString target = dest + QLatin1Char('/') + entry.fileName();
+                for (int i = 1; QFileInfo::exists(target) && i < 1000; ++i) {
+                    target = dest + QLatin1Char('/') + entry.fileName() + QStringLiteral(" (lokalny %1)").arg(i);
+                }
+                if (QDir().rename(entry.absoluteFilePath(), target)) {
+                    moved.append(qMakePair(entry.absoluteFilePath(), target));
+                } else {
+                    ok = false;
+                }
+            }
+            if (ok) {
+                const QString nativeDest = QDir::toNativeSeparators(dest);
+                ok = SUCCEEDED(SHSetKnownFolderPath(kf.id, 0, nullptr, reinterpret_cast<PCWSTR>(nativeDest.utf16())));
+            }
+            if (!ok) {
+                for (int i = moved.size() - 1; i >= 0; --i) {
+                    QDir().rename(moved.at(i).second, moved.at(i).first);
+                }
+                warn(QStringLiteral("Nie uda\u0142o si\u0119 przekierowa\u0107 folderu. Zmiany zosta\u0142y cofni\u0119te. Zamknij pliki z tego folderu i spr\u00f3buj ponownie."));
+                return;
+            }
+            SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+            QDesktopServices::openUrl(QUrl::fromLocalFile(dest));
+            return;
+        }
+    }
+#endif
     QStringList blocked;
     blocked << QDir::homePath();
     for (const auto location : {QStandardPaths::DesktopLocation, QStandardPaths::DocumentsLocation, QStandardPaths::DownloadLocation,
@@ -341,6 +413,6 @@ sub("src/gui/application.cpp", "    if (_syncUrl.isValid()) {\n        QTimer::s
     "    if (_syncUrl.isValid()) {\n        QTimer::singleShot(1500, this, [this]() { handleSyncFromOptions(); });\n    }\n"
     "    if (!_addFolderPath.isEmpty()) {\n        QTimer::singleShot(1000, this, [this]() { handleAddFolderFromOptions(); });\n    }\n")
 sub("src/gui/application.cpp", "QString substLang(const QString &lang)\n", ADDFOLDER + "QString substLang(const QString &lang)\n")
-sub("src/gui/application.cpp", "#include <QUrlQuery>\n", "#include <QUrlQuery>\n#include <QStorageInfo>\n#include <QStandardPaths>\n#include <QMessageBox>\n")
+sub("src/gui/application.cpp", "#include <QUrlQuery>\n", "#include <QUrlQuery>\n#ifdef Q_OS_WIN\n#include <shlobj.h>\n#endif\n#include <QStorageInfo>\n#include <QStandardPaths>\n#include <QMessageBox>\n")
 
 print("patch-ui: gotowe")
