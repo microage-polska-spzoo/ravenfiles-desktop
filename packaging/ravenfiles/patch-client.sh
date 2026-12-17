@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Poprawki kodu Nextcloud Desktop dla RavenFiles: bez Sign up / Self-host,
 # dokumentacja i nota prawna na naszych adresach.
-# Użycie: HELP_URL=https://deskraven.com/ravenfiles/ patch-client.sh KATALOG_KODU
+# Użycie: HELP_URL=https://ravenweb.eu/docs patch-client.sh KATALOG_KODU
 set -euo pipefail
 src="${1:?podaj katalog kodu klienta}"
 theme="${2:-}"
@@ -30,7 +30,7 @@ cat > "$src/theme/ravenfiles.VisualElementsManifest.xml" <<'XML'
     Square70x70Logo="visualelements\150-ravenfiles-w10startmenu.png"/>
 </Application>
 XML
-help="${HELP_URL:-https://deskraven.com/ravenfiles/}"
+help="${HELP_URL:-https://ravenweb.eu/docs}"
 python3 - "$src" "$help" <<'PY'
 import sys, pathlib
 src, help_url = pathlib.Path(sys.argv[1]), sys.argv[2]
@@ -55,7 +55,7 @@ def general(s):
     return s.replace(
         "connect(_ui->legalNoticeButton, &QPushButton::clicked, this, &GeneralSettings::slotShowLegalNotice);",
         'connect(_ui->legalNoticeButton, &QPushButton::clicked, this, []() {\n'
-        '        Utility::openBrowser(QUrl(QStringLiteral("%s")));\n    });' % (help_url.rstrip("/") + "/legal/"), 1)
+        '        Utility::openBrowser(QUrl(QStringLiteral("%s")));\n    });' % "https://ravenweb.eu/legal", 1)
 patch("src/gui/generalsettings.cpp", general)
 PY
 echo "Poprawki klienta zastosowane"

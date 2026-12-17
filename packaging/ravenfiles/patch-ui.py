@@ -62,4 +62,8 @@ CODE = '''    setWindowIcon(_theme->applicationIcon());
 '''
 sub("src/gui/application.cpp", "    setWindowIcon(_theme->applicationIcon());\n", CODE)
 sub("src/gui/application.cpp", "#include \"application.h\"\n", "#include \"application.h\"\n#include <QStyleFactory>\n#include <QPalette>\n")
+# 3) Linki: Pomoc (menu zasobnika) prowadzi do panelu, dokumentacja i nota prawna do ravenweb.eu.
+sub("src/gui/owncloudgui.cpp",
+    "QDesktopServices::openUrl(QUrl(Theme::instance()->helpUrl()));",
+    'QDesktopServices::openUrl(QUrl(QStringLiteral("https://manager.deskraven.com/")));')
 print("patch-ui: gotowe")
