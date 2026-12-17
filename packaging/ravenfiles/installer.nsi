@@ -33,6 +33,17 @@ Section "RavenFiles"
   ; Przy aktualizacji zamknij działającą kopię, żeby pliki dały się zastąpić.
   nsExec::Exec 'taskkill /F /IM ravenfiles.exe'
   Sleep 800
+  ; Rozszerzenie powłoki (CfApiShellExtensions.dll) bywa załadowane przez Eksploratora i zablokowane do zapisu.
+  ; Załadowaną bibliotekę można przemianować, więc odsuwamy starą kopię, a nową zapisujemy pod właściwą nazwą.
+  ; Starą usuwamy od razu, a jeśli nadal zablokowana, przy najbliższym restarcie systemu.
+  ClearErrors
+  IfFileExists "$INSTDIR\bin\CfApiShellExtensions.dll" 0 +5
+    Delete "$INSTDIR\bin\CfApiShellExtensions.dll.old"
+    Rename "$INSTDIR\bin\CfApiShellExtensions.dll" "$INSTDIR\bin\CfApiShellExtensions.dll.old"
+    IfErrors 0 +2
+      DetailPrint "Nie udało się przemianować CfApiShellExtensions.dll"
+    Delete /REBOOTOK "$INSTDIR\bin\CfApiShellExtensions.dll.old"
+  SetOverwrite try
   SetOutPath "$INSTDIR"
   File /r "${SRC}\*.*"
   WriteRegStr HKLM "Software\RavenFiles" "Install_Dir" "$INSTDIR"
