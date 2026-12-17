@@ -344,8 +344,42 @@ ADDFOLDER = r"""void Application::handleAddFolderFromOptions()
                 return;
             }
             QDir().mkpath(dest);
-            QList<QPair<QString, QString>> moved;
+            struct Done {
+                QString from;
+                QString to;
+                bool copied;
+            };
+            QList<Done> done;
+            QString failure;
             bool ok = QDir(dest).exists();
+            if (!ok) {
+                failure = QStringLiteral("nie mo\u017cna utworzy\u0107 folderu docelowego");
+            }
+            // Pulpit bywa zablokowany przez Eksploratora: gdy zmiana nazwy nie przejdzie, kopiujemy (zrodlo kasujemy dopiero po sukcesie).
+            std::function<bool(const QString &, const QString &)> copyTree = [&copyTree](const QString &from, const QString &to) -> bool {
+                const QFileInfo fi(from);
+                if (fi.isDir() && !fi.isSymLink()) {
+                    if (!QDir().mkpath(to)) {
+                        return false;
+                    }
+                    const auto kids = QDir(from).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+                    for (const QFileInfo &k : kids) {
+                        if (!copyTree(k.absoluteFilePath(), to + QLatin1Char('/') + k.fileName())) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+                return QFile::copy(from, to);
+            };
+            const auto removeAny = [](const QString &path) {
+                const QFileInfo fi(path);
+                if (fi.isDir() && !fi.isSymLink()) {
+                    QDir(path).removeRecursively();
+                } else {
+                    QFile::remove(path);
+                }
+            };
             const auto entries = QDir(src).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
             for (const QFileInfo &entry : entries) {
                 if (!ok) {
@@ -359,21 +393,38 @@ ADDFOLDER = r"""void Application::handleAddFolderFromOptions()
                     target = dest + QLatin1Char('/') + entry.fileName() + QStringLiteral(" (lokalny %1)").arg(i);
                 }
                 if (QDir().rename(entry.absoluteFilePath(), target)) {
-                    moved.append(qMakePair(entry.absoluteFilePath(), target));
+                    done.append({entry.absoluteFilePath(), target, false});
+                } else if (copyTree(entry.absoluteFilePath(), target)) {
+                    done.append({entry.absoluteFilePath(), target, true});
                 } else {
+                    removeAny(target);
                     ok = false;
+                    failure = QStringLiteral("nie mo\u017cna przenie\u015b\u0107: ") + entry.fileName();
                 }
             }
             if (ok) {
                 const QString nativeDest = QDir::toNativeSeparators(dest);
-                ok = SUCCEEDED(SHSetKnownFolderPath(kf.id, 0, nullptr, reinterpret_cast<PCWSTR>(nativeDest.utf16())));
+                const HRESULT hr = SHSetKnownFolderPath(kf.id, 0, nullptr, reinterpret_cast<PCWSTR>(nativeDest.utf16()));
+                ok = SUCCEEDED(hr);
+                if (!ok) {
+                    failure = QStringLiteral("Windows odrzuci\u0142 now\u0105 lokalizacj\u0119 (kod 0x%1)").arg(static_cast<quint32>(hr), 0, 16);
+                }
             }
             if (!ok) {
-                for (int i = moved.size() - 1; i >= 0; --i) {
-                    QDir().rename(moved.at(i).second, moved.at(i).first);
+                for (int i = done.size() - 1; i >= 0; --i) {
+                    if (done.at(i).copied) {
+                        removeAny(done.at(i).to);
+                    } else {
+                        QDir().rename(done.at(i).to, done.at(i).from);
+                    }
                 }
-                warn(QStringLiteral("Nie uda\u0142o si\u0119 przekierowa\u0107 folderu. Zmiany zosta\u0142y cofni\u0119te. Zamknij pliki z tego folderu i spr\u00f3buj ponownie."));
+                warn(QStringLiteral("Nie uda\u0142o si\u0119 przekierowa\u0107 folderu. Zmiany zosta\u0142y cofni\u0119te.\\n\\nSzczeg\u00f3\u0142y: %1").arg(failure));
                 return;
+            }
+            for (const Done &d : qAsConst(done)) {
+                if (d.copied) {
+                    removeAny(d.from);
+                }
             }
             SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
             QDesktopServices::openUrl(QUrl::fromLocalFile(dest));
@@ -431,6 +482,6 @@ sub("src/gui/application.cpp", "    if (_syncUrl.isValid()) {\n        QTimer::s
     "    if (_syncUrl.isValid()) {\n        QTimer::singleShot(1500, this, [this]() { handleSyncFromOptions(); });\n    }\n"
     "    if (!_addFolderPath.isEmpty()) {\n        QTimer::singleShot(1000, this, [this]() { handleAddFolderFromOptions(); });\n    }\n")
 sub("src/gui/application.cpp", "QString substLang(const QString &lang)\n", ADDFOLDER + "QString substLang(const QString &lang)\n")
-sub("src/gui/application.cpp", "#include <QUrlQuery>\n", "#include <QUrlQuery>\n#ifdef Q_OS_WIN\n#include <shlobj.h>\n#endif\n#include <QStorageInfo>\n#include <QStandardPaths>\n#include <QMessageBox>\n")
+sub("src/gui/application.cpp", "#include <QUrlQuery>\n", "#include <QUrlQuery>\n#include <functional>\n#include <QFile>\n#ifdef Q_OS_WIN\n#include <shlobj.h>\n#endif\n#include <QStorageInfo>\n#include <QStandardPaths>\n#include <QMessageBox>\n")
 
 print("patch-ui: gotowe")
