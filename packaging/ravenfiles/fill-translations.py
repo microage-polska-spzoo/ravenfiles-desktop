@@ -133,4 +133,4 @@ s = re.sub(r'(<source>(.*?)</source>\s*)<translation type="unfinished"\s*/>', fi
 s = re.sub(r'(<translation[^>]*>)(.*?)(</translation>)', lambda m: m.group(1) + m.group(2).replace("Nextcloud", "RavenFiles") + m.group(3), s, flags=re.S)
 p.write_text(s, encoding="utf-8")
 left = len(re.findall(r'type="unfinished"', s))
-print(f"uzupełniono {filled} tłumaczeń, nieprzetłumaczonych zostało {left}")
+print(f"translations filled: {filled}, still untranslated: {left}")
