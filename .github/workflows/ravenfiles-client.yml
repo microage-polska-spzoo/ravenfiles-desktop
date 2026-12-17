@@ -91,7 +91,26 @@ jobs:
           cmake --install build
       - name: Instalator
         shell: pwsh
+        env:
+          # Podpis kodu (opcjonalny): sekrety WINDOWS_CERT_PFX_BASE64 (plik .pfx w base64) i WINDOWS_CERT_PASSWORD.
+          # Bez nich instalator zostaje niepodpisany (jak dotąd).
+          CERT_B64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
+          $signing = -not [string]::IsNullOrEmpty($env:CERT_B64)
+          $signtool = $null
+          if ($signing) {
+            [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\codesign.pfx", [Convert]::FromBase64String($env:CERT_B64))
+            $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+            "Podpisywanie włączone: $signtool"
+          } else { "Brak certyfikatu: instalator będzie niepodpisany" }
+          function Sign-Files($files) {
+            if (-not $signing) { return }
+            foreach ($f in $files) {
+              & $signtool sign /f "$env:RUNNER_TEMP\codesign.pfx" /p $env:CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "RavenFiles" $f
+              if ($LASTEXITCODE -ne 0) { throw "Podpisanie nie powiodło się: $f" }
+            }
+          }
           New-Item -ItemType Directory -Force dist | Out-Null
           $deps = "$env:GITHUB_WORKSPACE\deps\bin"
           $vc = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin"
@@ -130,10 +149,12 @@ jobs:
           if (-not (Test-Path install\bin\i18n\client_pl.qm)) { throw "brak client_pl.qm w bin\i18n" }
           if (-not (Test-Path install\bin\Qt6Core.dll)) { throw "windeployqt nie skopiował Qt6Core.dll" }
           Get-ChildItem install\bin -Filter *.dll | Measure-Object | ForEach-Object { "DLL w install\bin: $($_.Count)" }
+          Sign-Files (Get-ChildItem install\bin -Include ravenfiles*.exe,ravenfiles*.dll,CfApiShellExtensions.dll -Recurse | ForEach-Object FullName)
           Compress-Archive -Path install\* -DestinationPath dist\RavenFiles-windows.zip
           choco install nsis -y --no-progress
           $nsis = "C:\Program Files (x86)\NSIS\makensis.exe"
           & $nsis /DVERSION=3.15.0 /DSRC="$env:GITHUB_WORKSPACE\install" /DICON="$env:GITHUB_WORKSPACE\packaging\ravenfiles\icons\ravenfiles.ico" /DOUT="$env:GITHUB_WORKSPACE\dist\RavenFiles-Setup.exe" packaging\ravenfiles\installer.nsi
+          Sign-Files @("$env:GITHUB_WORKSPACE\dist\RavenFiles-Setup.exe")
       - name: Wydanie GitHub
         shell: bash
         env:

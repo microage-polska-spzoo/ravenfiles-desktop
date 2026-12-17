@@ -115,22 +115,51 @@ TR = {
 "Your account %1 requires you to accept the terms of service of your server. You will be redirected to %2 to acknowledge that you have read it and agrees with it.": "Konto %1 wymaga zaakceptowania regulaminu serwera. Zostaniesz przekierowany do %2, aby potwierdzić zapoznanie się z nim.",
 "A large number of files in the server have been deleted.\nPlease confirm if you'd like to proceed with these deletions.\nAlternatively, you can restore all deleted files by uploading from '%1' folder to the server.": "Na serwerze usunięto dużą liczbę plików.\nPotwierdź, czy kontynuować te usunięcia.\nMożesz też przywrócić wszystkie usunięte pliki, wysyłając je z folderu „%1” na serwer.",
 "A large number of files in your local '%1' folder have been deleted.\nPlease confirm if you'd like to proceed with these deletions.\nAlternatively, you can restore all deleted files by downloading them from the server.": "W lokalnym folderze „%1” usunięto dużą liczbę plików.\nPotwierdź, czy kontynuować te usunięcia.\nMożesz też przywrócić wszystkie usunięte pliki, pobierając je z serwera.",
+"Signal file provider domain": "Wyślij sygnał do domeny dostawcy plików",
+"\"%1 Failed to unlock encrypted folder %2\".": "„%1 Nie udało się odblokować zaszyfrowanego folderu %2”.",
+"Encrypted metadata setup error!": "Błąd konfiguracji zaszyfrowanych metadanych!",
+"Encrypted metadata setup error: initial signature from server is empty.": "Błąd konfiguracji zaszyfrowanych metadanych: początkowy podpis z serwera jest pusty.",
+"Error fetching metadata.": "Błąd pobierania metadanych.",
+"Error locking folder.": "Błąd blokowania folderu.",
+"Error fetching encrypted folder ID.": "Błąd pobierania identyfikatora zaszyfrowanego folderu.",
+"Error parsing or decrypting metadata.": "Błąd analizy lub odszyfrowania metadanych.",
+"%1 %2 …": "%1 %2 …",
+"- beta: contains versions with new features that may not be tested thoroughly\n- daily: contains versions created daily only for testing and development\n\nDowngrading versions is not possible immediately: changing from beta to stable means waiting for the new stable version.": "- beta: wersje z nowymi funkcjami, które mogły nie zostać dokładnie przetestowane\n- daily: wersje tworzone codziennie, wyłącznie do testów i rozwoju\n\nPowrót do starszej wersji nie jest możliwy od razu: zmiana z beta na stabilną oznacza czekanie na nową wersję stabilną.",
+"- enterprise: contains stable versions for customers.\n\nDowngrading versions is not possible immediately: changing from stable to enterprise means waiting for the new enterprise version.": "- enterprise: stabilne wersje dla klientów.\n\nPowrót do starszej wersji nie jest możliwy od razu: zmiana ze stabilnej na enterprise oznacza czekanie na nową wersję enterprise.",
+"The channel determines which upgrades will be offered to install:\n- stable: contains tested versions considered reliable\n": "Kanał określa, jakie aktualizacje będą proponowane do instalacji:\n- stable: przetestowane wersje uznawane za niezawodne\n",
+"Failed to encrypt a folder %1": "Nie udało się zaszyfrować folderu %1",
+"Failed to update folder metadata.": "Nie udało się zaktualizować metadanych folderu.",
+"Failed to unlock encrypted folder.": "Nie udało się odblokować zaszyfrowanego folderu.",
+"Error updating metadata for a folder %1": "Błąd aktualizacji metadanych folderu %1",
+"Could not fetch public key for user %1": "Nie udało się pobrać klucza publicznego użytkownika %1",
+"Could not find root encrypted folder for folder %1": "Nie znaleziono głównego zaszyfrowanego folderu dla folderu %1",
+"Could not add or remove user %1 to access folder %2": "Nie udało się dodać ani usunąć dostępu użytkownika %1 do folderu %2",
+"%1: %2": "%1: %2",
+"macOS VFS for %1: Sync is running.": "macOS VFS dla %1: synchronizacja trwa.",
+"macOS VFS for %1: Last sync was successful.": "macOS VFS dla %1: ostatnia synchronizacja zakończona powodzeniem.",
+"macOS VFS for %1: A problem was encountered.": "macOS VFS dla %1: wystąpił problem.",
 }
 
 root = pathlib.Path(sys.argv[1])
 p = root / "translations" / "client_pl.ts"
 s = p.read_text(encoding="utf-8")
 filled = 0
-def fill(m):
+
+def per_message(m):
     global filled
-    src = html.unescape(m.group(2))
-    if src in TR:
-        filled += 1
-        return m.group(1) + "<translation>" + html.escape(TR[src], quote=False) + "</translation>"
-    return m.group(0)
-s = re.sub(r'(<source>(.*?)</source>\s*)<translation type="unfinished"\s*/>', fill, s, flags=re.S)
-# nazwa produktu w samych tłumaczeniach
-s = re.sub(r'(<translation[^>]*>)(.*?)(</translation>)', lambda m: m.group(1) + m.group(2).replace("Nextcloud", "RavenFiles") + m.group(3), s, flags=re.S)
+    b = m.group(0)
+    sm = re.search(r"<source>(.*?)</source>", b, re.S)
+    if sm and 'type="unfinished"' in b:
+        src = html.unescape(sm.group(1))
+        if src in TR:
+            b2 = re.sub(r'<translation type="unfinished"\s*/>', lambda _: "<translation>" + html.escape(TR[src], quote=False) + "</translation>", b, count=1)
+            if b2 != b:
+                filled += 1
+                b = b2
+    # nazwa produktu tylko w treści tłumaczenia (nie w źródle)
+    return re.sub(r"(<translation[^>/]*>)([^<]*)(</translation>)", lambda t: t.group(1) + t.group(2).replace("Nextcloud", "RavenFiles") + t.group(3), b)
+
+s = re.sub(r"<message[^>]*>.*?</message>", per_message, s, flags=re.S)
 p.write_text(s, encoding="utf-8")
 left = len(re.findall(r'type="unfinished"', s))
 print(f"translations filled: {filled}, still untranslated: {left}")
