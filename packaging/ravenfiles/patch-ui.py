@@ -110,8 +110,18 @@ HANDLER = r"""void Application::handleSyncFromOptions()
             return;
         }
         QString target = rootLocal;
-        if (subPath != QLatin1String("/") && QDir(rootLocal + subPath).exists()) {
-            target = rootLocal + subPath;
+        if (subPath != QLatin1String("/")) {
+            // Najblizszy istniejacy element (plik -> jego folder), bo struktura serwera pojawia sie w folderze lokalnym po chwili.
+            QString cand = QDir::cleanPath(rootLocal + subPath);
+            while (cand.size() > rootLocal.size() && !QFileInfo::exists(cand)) {
+                cand = QFileInfo(cand).path();
+            }
+            if (QFileInfo(cand).isFile()) {
+                cand = QFileInfo(cand).path();
+            }
+            if (cand.size() >= rootLocal.size()) {
+                target = cand;
+            }
         }
         QDesktopServices::openUrl(QUrl::fromLocalFile(target));
     };
