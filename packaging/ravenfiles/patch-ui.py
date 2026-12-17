@@ -179,4 +179,47 @@ HANDLER = r"""void Application::handleSyncFromOptions()
 sub("src/gui/application.cpp", "QString substLang(const QString &lang)\n", HANDLER + "QString substLang(const QString &lang)\n")
 sub("src/gui/application.cpp", "#include <QUrlQuery>\n", "#include <QUrlQuery>\n#include <QRegularExpression>\n")
 
+# 5) Panel nawigacji Eksploratora: bez osobnych wpisów dla każdego folderu; jeden wpis "RavenFiles" (ikona DeskRaven)
+#    wskazujący na folder RavenFiles w profilu użytkownika, pod którym lądują foldery dodawane przyciskiem "Sync z RavenFiles".
+sub("src/libsync/configfile.cpp",
+    "    return settings.value(QLatin1String(showInExplorerNavigationPaneC), defaultValue).toBool();",
+    "    Q_UNUSED(defaultValue)\n    Q_UNUSED(settings)\n    return false; // RavenFiles: jeden wspolny wpis w panelu nawigacji (rejestrowany przy starcie)")
+NAV = r"""    _gui->createTray();
+#ifdef Q_OS_WIN
+    {
+        // Jeden wpis "RavenFiles" w panelu nawigacji Eksploratora (HKCU, bez uprawnien administratora).
+        const QString root = QDir::homePath() + QStringLiteral("/RavenFiles");
+        QDir().mkpath(root);
+        const QString icon = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + QStringLiteral("/../ravenfiles.ico"));
+        const QString clsid = QStringLiteral("{7C1F2B3A-5D4E-4F6A-9B8C-1A2B3C4D5E6F}");
+        const auto put = [](const QString &key, const QString &name, const QVariant &value) {
+            QSettings reg(QStringLiteral("HKEY_CURRENT_USER\\") + key, QSettings::NativeFormat);
+            reg.setValue(name, value);
+            reg.sync();
+        };
+        const QString base = QStringLiteral("Software\\Classes\\CLSID\\") + clsid;
+        for (const QString &nm : {QStringLiteral("Default"), QStringLiteral(".")}) {
+            put(base, nm, QStringLiteral("RavenFiles"));
+        }
+        put(base, QStringLiteral("System.IsPinnedToNameSpaceTree"), 1);
+        put(base, QStringLiteral("SortOrderIndex"), 0x42);
+        for (const QString &nm : {QStringLiteral("Default"), QStringLiteral(".")}) {
+            put(base + QStringLiteral("\\DefaultIcon"), nm, icon);
+            put(base + QStringLiteral("\\InProcServer32"), nm, QStringLiteral("%systemroot%\\system32\\shell32.dll"));
+        }
+        put(base + QStringLiteral("\\Instance"), QStringLiteral("CLSID"), QStringLiteral("{0E5AAE11-A475-4c5b-AB00-C66DE400274E}"));
+        put(base + QStringLiteral("\\Instance\\InitPropertyBag"), QStringLiteral("Attributes"), 0x11);
+        put(base + QStringLiteral("\\Instance\\InitPropertyBag"), QStringLiteral("TargetFolderPath"), QDir::toNativeSeparators(root));
+        put(base + QStringLiteral("\\ShellFolder"), QStringLiteral("FolderValueFlags"), 0x28);
+        put(base + QStringLiteral("\\ShellFolder"), QStringLiteral("Attributes"), 0xF080004D);
+        for (const QString &nm : {QStringLiteral("Default"), QStringLiteral(".")}) {
+            put(QStringLiteral("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\NameSpace\\") + clsid, nm, QStringLiteral("RavenFiles"));
+        }
+        put(QStringLiteral("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel"), clsid, 1);
+    }
+#endif
+"""
+sub("src/gui/application.cpp", "    _gui->createTray();\n", NAV)
+sub("src/gui/application.cpp", "#include <QUrlQuery>\n", "#include <QUrlQuery>\n#include <QSettings>\n#include <QVariant>\n")
+
 print("patch-ui: gotowe")
