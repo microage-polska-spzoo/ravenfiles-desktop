@@ -29,5 +29,7 @@ if [ -d "$here/icons" ]; then
   cp "$here/icons/ravenfiles-icon.svg" "$out/colored/ravenfiles-icon.svg"
   cp "$here/icons/ravenfiles.ico" "$out/colored/ravenfiles.ico"
   for f in "$here"/icons/ravenfiles-icon-*.png; do cp "$f" "$out/colored/"; done
+  # Ikony stanu (zasobnik): logo DeskRaven ze znaczkiem; te same dla trybu jednokolorowego.
+  python3 "$here/make-state-icons.py" "$here/icons" "$out/colored"
 fi
 echo "Motyw w $out (serwer: $SERVER_URL)"

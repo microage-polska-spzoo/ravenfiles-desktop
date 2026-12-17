@@ -10,6 +10,16 @@ if [ -n "$theme" ]; then
   { echo; echo "# --- RavenFiles ---"; cat "$theme/NEXTCLOUD.cmake"; } >> "$src/NEXTCLOUD.cmake"
   [ -d "$theme/colored" ] && cp -r "$theme/colored/." "$src/theme/colored/"
 fi
+# Ikony stanu (zasobnik) także w wariantach jednokolorowych (black/white), żeby nigdy nie wracały ikony Nextcloud.
+if [ -d "$src/theme/colored" ]; then
+  for f in "$src"/theme/colored/state-*.svg; do
+    for flavor in black white; do [ -d "$src/theme/$flavor" ] && cp "$f" "$src/theme/$flavor/$(basename "$f")"; done
+  done
+fi
+# Polskie tłumaczenia: uzupełnienie braków, nazwa RavenFiles zamiast Nextcloud.
+python3 "$(dirname "$0")/fill-translations.py" "$src"
+# Nowoczesny wygląd, polski jako język domyślny (niezależnie od języka systemu).
+python3 "$(dirname "$0")/patch-ui.py" "$src"
 # Kafelek menu Start (instalacja oczekuje pliku <exe>.VisualElementsManifest.xml w katalogu motywu).
 cat > "$src/theme/ravenfiles.VisualElementsManifest.xml" <<'XML'
 <Application xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'>
