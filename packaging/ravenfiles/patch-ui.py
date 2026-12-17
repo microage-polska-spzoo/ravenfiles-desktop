@@ -145,6 +145,11 @@ HANDLER = r"""void Application::handleSyncFromOptions()
         }
     }
 
+    if (!folderMan->map().isEmpty()) {
+        QMessageBox::warning(nullptr, QStringLiteral("RavenFiles"),
+            QStringLiteral("Masz ju\u017c osobne synchronizacje folder\u00f3w. Usu\u0144 je w ustawieniach RavenFiles (nie kasuj plik\u00f3w), a potem u\u017cyj tego przycisku. Dzi\u0119ki temu foldery nie zdubluj\u0105 si\u0119 na serwerze."));
+        return;
+    }
     QString name = remote == QLatin1String("/") ? Theme::instance()->appNameGUI() : remote.mid(remote.lastIndexOf(QLatin1Char('/')) + 1);
     name.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|]")), QStringLiteral("_"));
     const QString base = QDir::homePath() + QLatin1Char('/') + Theme::instance()->appNameGUI();
@@ -251,10 +256,10 @@ AUTO = r"""
         if (bestAvailableVfsMode() == Vfs::Off || AccountManager::instance()->accounts().isEmpty() || _syncUrl.isValid()) {
             return;
         }
-        for (auto *f : FolderMan::instance()->map()) {
-            if (FolderDefinition::prepareTargetPath(f->remotePath()) == QLatin1String("/")) {
-                return;
-            }
+        // Gdy sa juz jakiekolwiek synchronizacje (np. stare osobne foldery), nie tworzymy automatycznie folderu glownego:
+        // nakladajace sie sciezki na serwerze moglyby dawac zagniezdzone kopie. Uzytkownik robi to swiadomie.
+        if (!FolderMan::instance()->map().isEmpty()) {
+            return;
         }
         _syncUrl = QUrl(QStringLiteral("ravenfiles://sync?path=/&auto=1"));
         handleSyncFromOptions();
