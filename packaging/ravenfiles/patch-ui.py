@@ -319,6 +319,10 @@ ADDFOLDER = r"""void Application::handleAddFolderFromOptions()
             return;
         }
     }
+    if (src.contains(QStringLiteral("/OneDrive"), Qt::CaseInsensitive)) {
+        warn(QStringLiteral("Ten folder jest zarz\u0105dzany przez OneDrive (\u015bcie\u017cka zawiera OneDrive). Najpierw wy\u0142\u0105cz w OneDrive kopi\u0119 tego folderu (Ustawienia OneDrive \u2192 Synchronizacja i kopia zapasowa \u2192 Zarz\u0105dzaj kopi\u0105 zapasow\u0105), aby wr\u00f3ci\u0142 do profilu u\u017cytkownika, a potem dodaj go do RavenFiles."));
+        return;
+    }
 #ifdef Q_OS_WIN
     {
         // Przekierowanie folderu systemowego (Pulpit, Dokumenty, ...) pod RavenFiles, jak w OneDrive:
