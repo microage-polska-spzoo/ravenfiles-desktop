@@ -37,7 +37,7 @@ Section "RavenFiles"
   ; Załadowaną bibliotekę można przemianować, więc odsuwamy starą kopię, a nową zapisujemy pod właściwą nazwą.
   ; Starą usuwamy od razu, a jeśli nadal zablokowana, przy najbliższym restarcie systemu.
   ClearErrors
-  IfFileExists "$INSTDIR\bin\CfApiShellExtensions.dll" 0 +5
+  IfFileExists "$INSTDIR\bin\CfApiShellExtensions.dll" 0 +6
     Delete "$INSTDIR\bin\CfApiShellExtensions.dll.old"
     Rename "$INSTDIR\bin\CfApiShellExtensions.dll" "$INSTDIR\bin\CfApiShellExtensions.dll.old"
     IfErrors 0 +2
