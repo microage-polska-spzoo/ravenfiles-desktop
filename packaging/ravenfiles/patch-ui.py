@@ -281,7 +281,7 @@ sub("src/gui/application.cpp", "#include <QUrlQuery>\n", "#include <QUrlQuery>\n
 # 6) Wpis synchronizacji w panelu nawigacji (Windows tworzy go osobno dla kazdego folderu): nazwa "RavenFiles - <folder>" i ikona DeskRaven.
 sub("src/libsync/vfs/cfapi/cfapiwrapper.cpp",
     '{ providerSyncRootIdRegistryKey, QStringLiteral("DisplayNameResource"), REG_EXPAND_SZ, displayName },',
-    '{ providerSyncRootIdRegistryKey, QStringLiteral("DisplayNameResource"), REG_EXPAND_SZ, QString(QStringLiteral("RavenFiles - ") + displayName) },')
+    '{ providerSyncRootIdRegistryKey, QStringLiteral("DisplayNameResource"), REG_EXPAND_SZ, (displayName.compare(QStringLiteral("RavenFiles"), Qt::CaseInsensitive) == 0 ? displayName : QString(QStringLiteral("RavenFiles - ") + displayName)) },')
 sub("src/libsync/vfs/cfapi/cfapiwrapper.cpp",
     'QString(QDir::toNativeSeparators(qApp->applicationFilePath()) + QStringLiteral(",0"))',
     'QString(QDir::toNativeSeparators(QDir(qApp->applicationDirPath()).absoluteFilePath(QStringLiteral("../ravenfiles.ico"))))')
