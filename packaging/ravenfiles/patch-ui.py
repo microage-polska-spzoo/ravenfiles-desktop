@@ -498,4 +498,44 @@ sub("src/gui/application.cpp", "    if (_syncUrl.isValid()) {\n        QTimer::s
 sub("src/gui/application.cpp", "QString substLang(const QString &lang)\n", ADDFOLDER + "QString substLang(const QString &lang)\n")
 sub("src/gui/application.cpp", "#include <QUrlQuery>\n", "#include <QUrlQuery>\n#include <functional>\n#include <QFile>\n#ifdef Q_OS_WIN\n#include <shlobj.h>\n#endif\n#include <QStorageInfo>\n#include <QStandardPaths>\n#include <QMessageBox>\n")
 
+# 8) Okno zasobnika: nowoczesny, jasny naglowek, zaokraglone wiersze, a "kropki" i przycisk serwera otwieraja
+#    strone poczty/plikow zalogowana biletem (bez wpisywania hasla) - serwer: ocs/v2.php/apps/ravenfiles/api/v1/weblogin.
+sub("src/gui/tray/usermodel.cpp", "namespace OCC {\n", r"""namespace OCC {
+
+// RavenFiles: otwiera strone poczty (to=mail) albo plikow (to=files) w przeglada rce, zalogowana jednorazowym biletem.
+static void ravenOpenWeb(const AccountPtr &account, const QString &to, const QUrl &fallback)
+{
+    auto *job = new JsonApiJob(account, QStringLiteral("ocs/v2.php/apps/ravenfiles/api/v1/weblogin"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("to"), to);
+    job->addQueryParams(query);
+    QObject::connect(job, &JsonApiJob::jsonReceived, [fallback](const QJsonDocument &json, int) {
+        const QString url = json.object().value(QStringLiteral("ocs")).toObject().value(QStringLiteral("data")).toObject().value(QStringLiteral("url")).toString();
+        Utility::openBrowser(url.isEmpty() ? fallback : QUrl(url));
+    });
+    job->start();
+}
+""")
+sub("src/gui/tray/usermodel.cpp", "#include <QDesktopServices>\n", "#include <QDesktopServices>\n#include <QJsonObject>\n#include <QJsonDocument>\n#include <QUrlQuery>\n#include \"networkjobs.h\"\n")
+sub("src/gui/tray/usermodel.cpp", "    QDesktopServices::openUrl(url);\n}\n\nvoid UserModel::openCurrentAccountFolderFromTrayInfo",
+    "    ravenOpenWeb(_users[_currentUserId]->account(), QStringLiteral(\"mail\"), QUrl(url));\n}\n\nvoid UserModel::openCurrentAccountFolderFromTrayInfo")
+sub("src/gui/tray/usermodel.cpp", "    Utility::openBrowser(folderUrlForBrowser);\n    return;",
+    "    ravenOpenWeb(_account->account(), QStringLiteral(\"files\"), folderUrlForBrowser);\n    return;")
+sub("src/gui/tray/usermodel.cpp", "void UserAppsModel::openAppUrl(const QUrl &url)\n{\n    Utility::openBrowser(url);\n}",
+    "void UserAppsModel::openAppUrl(const QUrl &url)\n{\n"
+    "    const QString to = QUrlQuery(url).queryItemValue(QStringLiteral(\"to\"));\n"
+    "    if (!to.isEmpty() && UserModel::instance()->currentUser()) {\n"
+    "        ravenOpenWeb(UserModel::instance()->currentUser()->account(), to, url);\n"
+    "        return;\n    }\n    Utility::openBrowser(url);\n}")
+sub("theme/Style/Style.qml",
+    "readonly property color currentUserHeaderColor: UserModel.currentUser ? UserModel.currentUser.headerColor : ncBlue\n"
+    "    readonly property color currentUserHeaderTextColor: UserModel.currentUser ? UserModel.currentUser.headerTextColor : ncHeaderTextColor",
+    "readonly property color currentUserHeaderColor: darkMode ? \"#1f232b\" : \"#ffffff\"\n"
+    "    readonly property color currentUserHeaderTextColor: darkMode ? \"#f3f4f6\" : \"#111827\"")
+sub("theme/Style/Style.qml", "property int trayWindowRadius: 10", "property int trayWindowRadius: 14")
+sub("src/gui/tray/ActivityItem.qml", "    padding: Style.standardSpacing\n",
+    "    padding: Style.standardSpacing\n\n    highlighted: false\n"
+    "    background: Rectangle {\n        radius: 10\n"
+    "        color: root.hovered ? Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.07) : \"transparent\"\n    }\n")
+
 print("patch-ui: gotowe")
