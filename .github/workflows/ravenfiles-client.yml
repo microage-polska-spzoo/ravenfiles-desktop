@@ -120,7 +120,17 @@ jobs:
           # windeployqt szuka bibliotek w katalogu Qt: kopia, żeby znalazł zależności qtkeychain.
           Copy-Item "$deps\*.dll" "$env:QT_ROOT_DIR\bin" -Force
           $env:PATH = "$deps;$vc;$env:PATH"
-          windeployqt --release --dir install\bin install\bin\ravenfiles.exe
+          # Okno w zasobniku (lista aktywnosci) to QML: bez --qmldir moduly QtQuick nie trafiaja do instalatora i okno sie nie otwiera.
+          $qmlDir = "$env:RUNNER_TEMP\nc-desktop\src\gui"
+          windeployqt --release --qmldir "$qmlDir" --dir install\bin install\bin\ravenfiles.exe
+          if (-not (Test-Path install\bin\qml\QtQuick\Controls)) { throw "brak install\bin\qml\QtQuick\Controls (windeployqt --qmldir nie zadzialal)" }
+          if (-not (Test-Path install\bin\qml\QtQuick\Layouts)) { throw "brak install\bin\qml\QtQuick\Layouts" }
+          # Style kontrolek (klient ustawia styl, zapasowy to Fusion): dopilnuj, zeby najwazniejsze byly w instalatorze.
+          foreach ($st in "Basic","Fusion","Windows","impl") {
+            $from = "$env:QT_ROOT_DIR\qml\QtQuick\Controls\$st"
+            if ((Test-Path $from) -and -not (Test-Path "install\bin\qml\QtQuick\Controls\$st")) { Copy-Item $from "install\bin\qml\QtQuick\Controls\$st" -Recurse -Force }
+          }
+          Get-ChildItem install\bin\qml -Directory | ForEach-Object { "qml: $($_.Name)" }
           # Dokończ zależności: windeployqt sprawdza tylko ravenfiles.exe, a nasze DLL-e mogą potrzebować dalszych modułów Qt (np. WebSockets).
           foreach ($f in "ravenfilessync.dll","ravenfilessync_vfs_cfapi.dll","ravenfilessync_vfs_suffix.dll","ravenfiles_csync.dll","ravenfilescmd.exe") {
             if (Test-Path "install\bin\$f") { windeployqt --release --dir install\bin "install\bin\$f" }
