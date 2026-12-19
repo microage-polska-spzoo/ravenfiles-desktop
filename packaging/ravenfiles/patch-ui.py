@@ -751,4 +751,11 @@ sub(F, "                source: \"image://svgimage-custom-color/folder.svg/\" + 
 sub("src/gui/tray/TrayWindowHeader.qml", "            icon.source: \"image://svgimage-custom-color/more-apps.svg/\" + palette.windowText\n",
     "            RfIcon {\n                anchors.centerIn: parent\n                kind: \"apps\"\n                color: palette.windowText\n            }\n")
 
+# 12) Udostepnianie: Enter w polu wyszukiwania wybiera pierwszy wynik, a pole nie jest blokowane w trakcie szukania (znikalo po Enter).
+sub("src/gui/filedetails/ShareeSearchField.qml",
+    "                if(shareeListView.currentIndex > -1) {\n                    shareeListView.itemAtIndex(shareeListView.currentIndex).selectItem();\n                    event.accepted = true;\n                    break;\n                }\n",
+    "                if(shareeListView.currentIndex > -1) {\n                    shareeListView.itemAtIndex(shareeListView.currentIndex).selectItem();\n                    event.accepted = true;\n                    break;\n                } else if (shareeListView.count > 0) {\n"
+    "                    const first = shareeListView.itemAtIndex(0);\n                    if (first && first.enabled) {\n                        first.selectItem();\n                    }\n                    event.accepted = true;\n                    break;\n                }\n")
+sub("src/gui/filedetails/ShareView.qml", " && !shareeSearchField.isShareeFetchOngoing", "")
+
 print("patch-ui: gotowe")
