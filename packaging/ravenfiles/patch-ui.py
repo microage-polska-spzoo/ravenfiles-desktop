@@ -613,4 +613,127 @@ sub("src/gui/tray/ActivityItemContent.qml", "        Image {\n            id: ac
             visible: !rfIcon.active
 """)
 
+# 10) Okno zasobnika wg makiety: karta statusu, awatar z inicjalami, przyciski-pigulki, stopka, puste okno.
+import shutil
+for f in ("RfButton.qml", "RfAvatar.qml"):
+    shutil.copy(pathlib.Path(__file__).resolve().parent / "qml" / f, root / "src/gui/tray" / f)
+sub("resources.qrc", "        <file>src/gui/tray/SyncStatus.qml</file>\n",
+    "        <file>src/gui/tray/SyncStatus.qml</file>\n        <file>src/gui/tray/RfButton.qml</file>\n        <file>src/gui/tray/RfAvatar.qml</file>\n")
+sub("theme/Style/Style.qml", "property int trayWindowHeight: variableSize(510)", "property int trayWindowHeight: variableSize(580)")
+sub("theme/Style/Style.qml", "property int trayWindowHeaderHeight: variableSize(50)", "property int trayWindowHeaderHeight: variableSize(62)")
+sub("theme/Style/Style.qml", "property int accountAvatarSize: (trayWindowHeaderHeight - 16)", "property int accountAvatarSize: (trayWindowHeaderHeight - 24)")
+
+M = "src/gui/tray/MainWindow.qml"
+sub(M, "        border.width: Style.trayWindowBorderWidth\n        border.color: palette.dark\n        color: palette.base",
+    "        border.width: Style.trayWindowBorderWidth\n        border.color: Style.darkMode ? \"#323846\" : \"#dfe3ea\"\n        color: Style.darkMode ? \"#1b1f27\" : \"#ffffff\"")
+sub(M, "            anchors.top: trayWindowUnifiedSearchInputContainer.bottom\n            anchors.left: trayWindowMainItem.left\n            anchors.right: trayWindowMainItem.right\n        }\n\n        Rectangle {\n            id: syncStatusSeparator",
+    "            anchors.top: trayWindowUnifiedSearchInputContainer.bottom\n            anchors.left: trayWindowMainItem.left\n            anchors.right: trayWindowMainItem.right\n"
+    "            anchors.topMargin: 12\n            anchors.leftMargin: 14\n            anchors.rightMargin: 14\n        }\n\n        Rectangle {\n            id: syncStatusSeparator")
+sub(M, "        SyncStatus {\n            id: syncStatus\n",
+    "        Rectangle {\n            id: syncCard\n            anchors.fill: syncStatus\n            radius: 14\n            visible: syncStatus.visible\n"
+    "            color: Style.darkMode ? \"#232833\" : \"#f4f7ff\"\n            border.width: 1\n            border.color: Style.darkMode ? \"#2f3644\" : \"#dbe6fb\"\n        }\n\n"
+    "        SyncStatus {\n            id: syncStatus\n")
+sub(M, "            color: palette.dark\n            visible: !trayWindowMainItem.isUnifiedSearchActive\n        }\n\n        Loader {\n            id: newActivitiesButtonLoader",
+    "            color: palette.dark\n            visible: false\n        }\n\n        Loader {\n            id: newActivitiesButtonLoader")
+sub(M, "            anchors.top: syncStatus.bottom\n            anchors.left: trayWindowMainItem.left\n            anchors.right: trayWindowMainItem.right\n            anchors.bottom: trayWindowMainItem.bottom\n\n            activeFocusOnTab",
+    "            anchors.top: syncStatus.bottom\n            anchors.left: trayWindowMainItem.left\n            anchors.right: trayWindowMainItem.right\n            anchors.bottom: rfFooter.top\n"
+    "            anchors.topMargin: 8\n            anchors.leftMargin: 6\n            anchors.rightMargin: 6\n\n            activeFocusOnTab")
+sub(M, "        ActivityList {\n            id: activityList\n",
+    """        Item {
+            id: rfFooter
+            anchors.left: trayWindowMainItem.left
+            anchors.right: trayWindowMainItem.right
+            anchors.bottom: trayWindowMainItem.bottom
+            height: 60
+            visible: !trayWindowMainItem.isUnifiedSearchActive
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 1
+                color: Style.darkMode ? "#2f3644" : "#eef0f4"
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                anchors.topMargin: 2
+                spacing: 10
+
+                RfButton {
+                    Layout.fillWidth: true
+                    dark: Style.darkMode
+                    text: "Otw\\u00f3rz folder"
+                    visible: UserModel.currentUser.hasLocalFolder
+                    onClicked: UserModel.openCurrentAccountLocalFolder()
+                }
+
+                RfButton {
+                    Layout.fillWidth: true
+                    primary: true
+                    dark: Style.darkMode
+                    text: "Otw\\u00f3rz w przegl\\u0105darce"
+                    onClicked: UserModel.openCurrentAccountServer()
+                }
+            }
+        }
+
+        ActivityList {
+            id: activityList
+""")
+
+sub("src/gui/tray/SyncStatus.qml", "    Button {\n        id: syncNowButton\n\n        Layout.rightMargin: Style.trayHorizontalMargin\n\n        text: qsTr(\"Sync now\")\n\n        padding: Style.smallSpacing\n",
+    "    RfButton {\n        id: syncNowButton\n\n        Layout.rightMargin: Style.trayHorizontalMargin\n\n        primary: true\n        dark: Style.darkMode\n        text: \"Synchronizuj\"\n")
+sub("src/gui/tray/SyncStatus.qml", "    Button {\n        Layout.rightMargin: Style.trayHorizontalMargin\n\n        text: qsTr(\"Resolve conflicts\")\n",
+    "    RfButton {\n        Layout.rightMargin: Style.trayHorizontalMargin\n\n        primary: true\n        dark: Style.darkMode\n        text: qsTr(\"Resolve conflicts\")\n")
+
+sub("src/gui/tray/UnifiedSearchInputContainer.qml", "    selectByMouse: true\n",
+    "    selectByMouse: true\n\n    background: Rectangle {\n        radius: height / 2\n        color: Style.darkMode ? \"#232833\" : \"#f3f4f6\"\n"
+    "        border.width: root.activeFocus ? 1 : 0\n        border.color: \"#2563eb\"\n    }\n")
+
+C = "src/gui/tray/CurrentAccountHeaderButton.qml"
+sub(C, "            source: (UserModel.currentUser && UserModel.currentUser.avatar !== \"\") ? UserModel.currentUser.avatar : \"image://avatars/fallbackWhite\"\n",
+    "            source: \"\"\n")
+sub(C, "            Accessible.name: qsTr(\"Current account avatar\")\n",
+    "            Accessible.name: qsTr(\"Current account avatar\")\n\n            RfAvatar {\n                anchors.fill: parent\n                name: UserModel.currentUser ? UserModel.currentUser.name : \"\"\n            }\n")
+sub(C, "                visible: UserModel.numUsers() > 1\n", "                visible: true\n                opacity: 0.6\n                font.pixelSize: Style.subLinePixelSize\n")
+
+sub("src/gui/tray/TrayWindowHeader.qml", "    RowLayout {\n        id: trayWindowHeaderLayout\n",
+    "    Rectangle {\n        anchors.bottom: parent.bottom\n        anchors.left: parent.left\n        anchors.right: parent.right\n        height: 1\n        color: Style.darkMode ? \"#2f3644\" : \"#eef0f4\"\n    }\n\n    RowLayout {\n        id: trayWindowHeaderLayout\n")
+
+L = "src/gui/tray/ActivityList.qml"
+sub(L, """            Image {
+                width: parent.width
+                verticalAlignment: Image.AlignVCenter
+                horizontalAlignment: Image.AlignHCenter
+                fillMode: Image.PreserveAspectFit
+                source: "image://svgimage-custom-color/activity.svg/" + palette.midlight
+            }
+""", """            Item {
+                width: parent.width
+                height: 84
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 72
+                    height: 72
+                    radius: 36
+                    color: Style.darkMode ? "#1e2a44" : "#e8f0fe"
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "\\u2713"
+                        color: "#2563eb"
+                        font.pixelSize: 34
+                        font.bold: true
+                    }
+                }
+            }
+""")
+sub(L, "               text: qsTr(\"No activities yet\")\n               font.bold: true\n",
+    "               text: \"Wszystko aktualne\"\n               font.bold: true\n               font.pixelSize: 15\n")
+
+
 print("patch-ui: gotowe")
