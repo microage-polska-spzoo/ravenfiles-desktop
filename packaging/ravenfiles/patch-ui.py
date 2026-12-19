@@ -736,4 +736,19 @@ sub(L, "               text: qsTr(\"No activities yet\")\n               font.bo
     "               text: \"Wszystko aktualne\"\n               font.bold: true\n               font.pixelSize: 15\n")
 
 
+# 11) Ikony naglowka: czyste ikony liniowe zamiast domyslnych (folder, aplikacje), delikatne tlo po najechaniu.
+shutil.copy(pathlib.Path(__file__).resolve().parent / "qml" / "RfIcon.qml", root / "src/gui/tray" / "RfIcon.qml")
+sub("resources.qrc", "        <file>src/gui/tray/RfAvatar.qml</file>\n",
+    "        <file>src/gui/tray/RfAvatar.qml</file>\n        <file>src/gui/tray/RfIcon.qml</file>\n")
+sub("src/gui/tray/HeaderButton.qml", "    Layout.alignment: Qt.AlignRight\n    Layout.preferredWidth:  Style.trayWindowHeaderHeight\n",
+    "    background: Rectangle {\n        anchors.fill: parent\n        anchors.margins: 9\n        radius: 10\n"
+    "        color: root.hovered ? Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.08) : \"transparent\"\n    }\n\n"
+    "    Layout.alignment: Qt.AlignRight\n    Layout.preferredWidth:  Style.trayWindowHeaderHeight\n")
+F = "src/gui/tray/TrayFoldersMenuButton.qml"
+sub(F, "                visible: root.currentUser.hasLocalFolder\n                source: root.currentUser.isConnected", "                visible: false\n                source: root.currentUser.isConnected")
+sub(F, "                source: \"image://svgimage-custom-color/folder.svg/\" + palette.windowText\n",
+    "                source: \"\"\n\n                RfIcon {\n                    anchors.centerIn: parent\n                    kind: \"folder\"\n                    color: palette.windowText\n                }\n")
+sub("src/gui/tray/TrayWindowHeader.qml", "            icon.source: \"image://svgimage-custom-color/more-apps.svg/\" + palette.windowText\n",
+    "            RfIcon {\n                anchors.centerIn: parent\n                kind: \"apps\"\n                color: palette.windowText\n            }\n")
+
 print("patch-ui: gotowe")
