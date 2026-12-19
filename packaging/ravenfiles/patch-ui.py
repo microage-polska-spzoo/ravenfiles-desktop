@@ -538,4 +538,79 @@ sub("src/gui/tray/ActivityItem.qml", "    padding: Style.standardSpacing\n",
     "    background: Rectangle {\n        radius: 10\n"
     "        color: root.hovered ? Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.07) : \"transparent\"\n    }\n")
 
+# 9) Okno zasobnika: przezroczyste tlo poza obrysem, ikony plikow wg typu (zamiast krzyzykow) z plakietka akcji.
+sub("src/gui/tray/MainWindow.qml", "    title:      Systray.windowTitle\n", "    title:      Systray.windowTitle\n    color:      \"transparent\"\n")
+sub("src/gui/tray/ActivityList.qml", "            color: palette.highlight\n", "            color: Qt.rgba(0.145, 0.49, 0.88, 0.10)\n")
+sub("src/gui/tray/ActivityItemContent.qml", "        Image {\n            id: activityIcon\n", r"""        Item {
+            id: rfIcon
+            readonly property bool active: model.thumbnail === undefined && (root.activityData.type === "File" || root.activityData.type === "Sync")
+            readonly property string fileName: String(model.displayPath || model.message || "").split("/").pop().split("\\").pop()
+            readonly property string ext: fileName.indexOf(".") > 0 ? fileName.split(".").pop().toLowerCase() : ""
+            readonly property string act: (String(model.message || "") + " " + String(model.subject || "")).toLowerCase()
+            readonly property string kind: /b\u0142\u0105d|error|nie uda/.test(act) ? "error"
+                : /usun|delet|remov/.test(act) ? "delete"
+                : /nazw|renam|przenie|moved/.test(act) ? "rename"
+                : /wys|upload|sent/.test(act) ? "up"
+                : /pobra|download|received/.test(act) ? "down" : "ok"
+            readonly property color tint: {
+                if (["pdf"].indexOf(ext) >= 0) return "#e5484d"
+                if (["doc", "docx", "odt", "rtf"].indexOf(ext) >= 0) return "#2b7bf0"
+                if (["xls", "xlsx", "csv", "ods"].indexOf(ext) >= 0) return "#1f9d55"
+                if (["ppt", "pptx", "odp"].indexOf(ext) >= 0) return "#e8590c"
+                if (["zip", "rar", "7z", "gz", "tar"].indexOf(ext) >= 0) return "#8e6bd6"
+                if (["jpg", "jpeg", "png", "gif", "bmp", "webp", "svg", "heic"].indexOf(ext) >= 0) return "#12a594"
+                if (["mp4", "mov", "avi", "mkv"].indexOf(ext) >= 0) return "#d6409f"
+                if (["mp3", "wav", "flac", "m4a"].indexOf(ext) >= 0) return "#f59f00"
+                if (["txt", "md", "log"].indexOf(ext) >= 0) return "#6b7280"
+                return ext === "" ? "#f2b01e" : "#64748b"
+            }
+            visible: active
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            width: thumbnailItem.imageWidth
+            height: width
+
+            Rectangle {
+                anchors.fill: parent
+                radius: width * 0.26
+                color: Qt.rgba(rfIcon.tint.r, rfIcon.tint.g, rfIcon.tint.b, 0.16)
+                border.width: 1
+                border.color: Qt.rgba(rfIcon.tint.r, rfIcon.tint.g, rfIcon.tint.b, 0.35)
+
+                Text {
+                    anchors.centerIn: parent
+                    text: rfIcon.ext === "" ? "\ud83d\udcc1" : rfIcon.ext.substring(0, 4).toUpperCase()
+                    color: rfIcon.tint
+                    font.bold: true
+                    font.pixelSize: rfIcon.ext === "" ? parent.width * 0.5 : (rfIcon.ext.length > 3 ? parent.width * 0.26 : parent.width * 0.3)
+                }
+            }
+
+            Rectangle {
+                width: parent.width * 0.46
+                height: width
+                radius: width / 2
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: -width * 0.18
+                anchors.bottomMargin: -width * 0.18
+                color: rfIcon.kind === "error" || rfIcon.kind === "delete" ? "#e5484d" : rfIcon.kind === "rename" ? "#8e6bd6" : rfIcon.kind === "up" ? "#2b7bf0" : "#1f9d55"
+                border.width: 2
+                border.color: palette.base
+
+                Text {
+                    anchors.centerIn: parent
+                    color: "white"
+                    font.bold: true
+                    font.pixelSize: parent.width * 0.62
+                    text: rfIcon.kind === "error" ? "!" : rfIcon.kind === "delete" ? "\u2212" : rfIcon.kind === "rename" ? "\u21c4" : rfIcon.kind === "up" ? "\u2191" : rfIcon.kind === "down" ? "\u2193" : "\u2713"
+                }
+            }
+        }
+
+        Image {
+            id: activityIcon
+            visible: !rfIcon.active
+""")
+
 print("patch-ui: gotowe")
